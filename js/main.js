@@ -242,7 +242,8 @@ void main(){
       wv += vec2(cos(ang) * dc.x - sin(ang) * dc.y, sin(ang) * dc.x + cos(ang) * dc.y) - dc;   // a little swirl
       wv -= uUwVel * .007 * fall;                                            // pulled along by the current
       wv += vec2(fbm(p * .012 + uTime * .4) - .5, fbm(p * .012 - uTime * .35 + 5.) - .5) * 6. * fall;
-      q += wv;
+      wv += (dc / (rr + 1e-3)) * sin(rr * .045 - uTime * 2.6) * 3.5 * fall;     // a soft ripple running through the letters
+      // the water itself stays still: only the copy is bent (see below)
     }
     // ---- bubbles: soft wobbling lenses with an iridescent rim and a bright highlight ----
     vec2 bOff = vec2(0.); vec3 bAdd = vec3(0.); float bIn = 0.;
@@ -385,7 +386,7 @@ function drawCopy(now){
   const narrow = W < 700;
   const w = Math.min(1835 * view.sc, W * (narrow ? .86 : .8));
   const fs = narrow ? 12.5 : Math.max(12, 25 * view.sc);
-  const top = (2880 - 1440 + (narrow ? 250 : 330) - dive.y) * view.sc + view.oy;   // desktop sits a little lower
+  const top = (2880 - 1440 + (narrow ? 250 : 400) - dive.y) * view.sc + view.oy;   // desktop sits lower in the open water
   copyCtx.font = `400 ${fs}px Montserrat, sans-serif`; copyCtx.textBaseline = 'middle';
   // wrap first, so phones can space the lines to fill the open water above the prompt
   const wrapped = copyParas.map(t => { const out = []; let line = '';
@@ -429,8 +430,8 @@ function stepPocket(dt){
   // a gentle pocket always sits under the cursor; moving stirs it up, then it settles
   uwPocket.boost *= Math.exp(-dt * 1.6);
   uwPocket.vx *= Math.exp(-dt * 2.5); uwPocket.vy *= Math.exp(-dt * 2.5);
-  const UW_WARP = false;                                                  // underwater warp is parked for now; set true to bring it back
-  const target = (UW_WARP && dive.under && !dive.moving) ? (reduceTilt ? .15 : .3 + .7 * uwPocket.boost) : 0;
+  // the pocket only bends the underwater copy; it's gentle at rest and stirs up when the cursor moves
+  const target = (dive.under && !dive.moving) ? (reduceTilt ? .15 : .35 + .65 * uwPocket.boost) : 0;
   uwPocket.amt += (target - uwPocket.amt) * Math.min(1, dt * 4);
   uniforms.uUwCur.value.set(uwPocket.x, uwPocket.y);
   uniforms.uUwVel.value.set(uwPocket.vx, uwPocket.vy);
