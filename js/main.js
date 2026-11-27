@@ -234,16 +234,12 @@ void main(){
                       sin(p.x * .012 + uTime * .7) * 1.6) * wob;
     // a pocket of moving water around the cursor: soft lens, a little swirl, dragged along with the motion
     vec2 dc = p - uUwCur; float rr = length(dc);
-    float fall = exp(-rr * rr / (2. * 170. * 170.)) * uUwAmt;
-    vec2 wv = vec2(0.);                                                      // the pocket's warp (plate px), shared with the text
+    // a clean lens that follows the cursor (text only): smooth bulge plus a soft smear behind the motion
+    float fall = exp(-rr * rr / (2. * 210. * 210.)) * uUwAmt;
+    vec2 wv = vec2(0.);                                                      // the lens's warp (plate px), applied to the copy only
     if (fall > .002){
-      wv -= dc * .028 * fall;                                                // gentle magnification
-      float ang = fall * (.07 + clamp(length(uUwVel) / 4000., 0., .12)) * sin(uTime * .8 + rr * .012);
-      wv += vec2(cos(ang) * dc.x - sin(ang) * dc.y, sin(ang) * dc.x + cos(ang) * dc.y) - dc;   // a little swirl
-      wv -= uUwVel * .007 * fall;                                            // pulled along by the current
-      wv += vec2(fbm(p * .012 + uTime * .4) - .5, fbm(p * .012 - uTime * .35 + 5.) - .5) * 6. * fall;
-      wv += (dc / (rr + 1e-3)) * sin(rr * .045 - uTime * 2.6) * 3.5 * fall;     // a soft ripple running through the letters
-      // the water itself stays still: only the copy is bent (see below)
+      wv -= dc * .16 * fall;                                                 // magnify what's under the cursor
+      wv -= uUwVel * .03 * fall;                                             // words trail smoothly behind the movement
     }
     // ---- bubbles: soft wobbling lenses with an iridescent rim and a bright highlight ----
     vec2 bOff = vec2(0.); vec3 bAdd = vec3(0.); float bIn = 0.;
@@ -431,10 +427,18 @@ function stepPocket(dt){
   uwPocket.boost *= Math.exp(-dt * 1.6);
   uwPocket.vx *= Math.exp(-dt * 2.5); uwPocket.vy *= Math.exp(-dt * 2.5);
   // the pocket only bends the underwater copy; it's gentle at rest and stirs up when the cursor moves
-  const target = (dive.under && !dive.moving) ? (reduceTilt ? .15 : .35 + .65 * uwPocket.boost) : 0;
+  const target = (dive.under && !dive.moving) ? (reduceTilt ? .3 : .75 + .25 * uwPocket.boost) : 0;   // a steady lens, a touch stronger while moving
   uwPocket.amt += (target - uwPocket.amt) * Math.min(1, dt * 4);
-  uniforms.uUwCur.value.set(uwPocket.x, uwPocket.y);
-  uniforms.uUwVel.value.set(uwPocket.vx, uwPocket.vy);
+  // the lens eases after the cursor instead of sticking to it, so it feels fluid rather than rigid
+  if (uwPocket.sx === undefined || uwPocket.x < -9000){ uwPocket.sx = uwPocket.x; uwPocket.sy = uwPocket.y; }
+  const kf = 1 - Math.exp(-dt * 7);
+  const px = uwPocket.sx, py = uwPocket.sy;
+  uwPocket.sx += (uwPocket.x - uwPocket.sx) * kf; uwPocket.sy += (uwPocket.y - uwPocket.sy) * kf;
+  const lvx = (uwPocket.sx - px) / Math.max(dt, .008), lvy = (uwPocket.sy - py) / Math.max(dt, .008);
+  uwPocket.lvx = (uwPocket.lvx || 0) + (clamp(lvx, -2500, 2500) - (uwPocket.lvx || 0)) * Math.min(1, dt * 10);
+  uwPocket.lvy = (uwPocket.lvy || 0) + (clamp(lvy, -2500, 2500) - (uwPocket.lvy || 0)) * Math.min(1, dt * 10);
+  uniforms.uUwCur.value.set(uwPocket.sx, uwPocket.sy);
+  uniforms.uUwVel.value.set(uwPocket.lvx, uwPocket.lvy);
   uniforms.uUwAmt.value = uwPocket.amt;
 }
 
